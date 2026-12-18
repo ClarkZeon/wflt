@@ -484,7 +484,7 @@ export default function WfltApp() {
                   list="brand-suggestions"
                   value={newBrand}
                   onChange={(e) => setNewBrand(e.target.value)}
-                  placeholder="브랜드 / 식당 이름 (선택, 예: 정남옥, 신주옥미, 맥도날드)"
+                  placeholder="브랜드 / 식당 이름 (선택)"
                   className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-zinc-700 dark:bg-zinc-900"
                 />
                 <datalist id="brand-suggestions">
