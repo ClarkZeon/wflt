@@ -42,6 +42,7 @@ async function ensureSchema() {
       id SERIAL PRIMARY KEY,
       name TEXT NOT NULL,
       category TEXT NOT NULL,
+      brand TEXT NOT NULL DEFAULT '',
       emoji TEXT NOT NULL DEFAULT '🍽️',
       tags TEXT[] NOT NULL DEFAULT '{}',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -49,13 +50,22 @@ async function ensureSchema() {
   `;
 
   await sql`
+    ALTER TABLE menus ADD COLUMN IF NOT EXISTS brand TEXT NOT NULL DEFAULT ''
+  `;
+
+  await sql`
     CREATE TABLE IF NOT EXISTS lunch_history (
       id SERIAL PRIMARY KEY,
       menu_name TEXT NOT NULL,
       category TEXT NOT NULL,
+      brand TEXT NOT NULL DEFAULT '',
       emoji TEXT NOT NULL DEFAULT '🍽️',
       picked_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
+  `;
+
+  await sql`
+    ALTER TABLE lunch_history ADD COLUMN IF NOT EXISTS brand TEXT NOT NULL DEFAULT ''
   `;
 
   const countRows = await sql`SELECT COUNT(*)::int AS count FROM menus`;
@@ -63,8 +73,8 @@ async function ensureSchema() {
   if (count === 0) {
     for (const item of DEFAULT_MENUS) {
       await sql`
-        INSERT INTO menus (name, category, emoji, tags)
-        VALUES (${item.name}, ${item.category}, ${item.emoji}, ${item.tags})
+        INSERT INTO menus (name, category, brand, emoji, tags)
+        VALUES (${item.name}, ${item.category}, ${item.brand}, ${item.emoji}, ${item.tags})
       `;
     }
   }
@@ -82,7 +92,7 @@ export async function listMenus(): Promise<{
   await ensureSchema();
   const sql = getSql();
   const rows = await sql`
-    SELECT id, name, category, emoji, tags, created_at
+    SELECT id, name, category, brand, emoji, tags, created_at
     FROM menus
     ORDER BY id ASC
   `;
@@ -91,9 +101,12 @@ export async function listMenus(): Promise<{
       id: Number(r.id),
       name: String(r.name),
       category: String(r.category) as MenuCategory,
+      brand: String(r.brand ?? ""),
       emoji: String(r.emoji || "🍽️"),
       tags: Array.isArray(r.tags) ? r.tags.map(String) : [],
-      created_at: r.created_at ? new Date(String(r.created_at)).toISOString() : undefined,
+      created_at: r.created_at
+        ? new Date(String(r.created_at)).toISOString()
+        : undefined,
     })),
     storage: "postgres",
   };
@@ -102,6 +115,7 @@ export async function listMenus(): Promise<{
 export async function addMenu(input: {
   name: string;
   category: MenuCategory;
+  brand: string;
   emoji: string;
   tags: string[];
 }): Promise<{ menu: MenuItem; storage: StorageMode }> {
@@ -110,6 +124,7 @@ export async function addMenu(input: {
       id: nextMenuId++,
       name: input.name,
       category: input.category,
+      brand: input.brand,
       emoji: input.emoji || "🍽️",
       tags: input.tags,
       created_at: new Date().toISOString(),
@@ -121,9 +136,9 @@ export async function addMenu(input: {
   await ensureSchema();
   const sql = getSql();
   const rows = await sql`
-    INSERT INTO menus (name, category, emoji, tags)
-    VALUES (${input.name}, ${input.category}, ${input.emoji || "🍽️"}, ${input.tags})
-    RETURNING id, name, category, emoji, tags, created_at
+    INSERT INTO menus (name, category, brand, emoji, tags)
+    VALUES (${input.name}, ${input.category}, ${input.brand}, ${input.emoji || "🍽️"}, ${input.tags})
+    RETURNING id, name, category, brand, emoji, tags, created_at
   `;
   const r = rows[0];
   return {
@@ -131,9 +146,12 @@ export async function addMenu(input: {
       id: Number(r.id),
       name: String(r.name),
       category: String(r.category) as MenuCategory,
+      brand: String(r.brand ?? ""),
       emoji: String(r.emoji || "🍽️"),
       tags: Array.isArray(r.tags) ? r.tags.map(String) : [],
-      created_at: r.created_at ? new Date(String(r.created_at)).toISOString() : undefined,
+      created_at: r.created_at
+        ? new Date(String(r.created_at)).toISOString()
+        : undefined,
     },
     storage: "postgres",
   };
@@ -163,7 +181,7 @@ export async function listHistory(limit = 15): Promise<{
   await ensureSchema();
   const sql = getSql();
   const rows = await sql`
-    SELECT id, menu_name, category, emoji, picked_at
+    SELECT id, menu_name, category, brand, emoji, picked_at
     FROM lunch_history
     ORDER BY picked_at DESC
     LIMIT ${limit}
@@ -173,6 +191,7 @@ export async function listHistory(limit = 15): Promise<{
       id: Number(r.id),
       menu_name: String(r.menu_name),
       category: String(r.category),
+      brand: String(r.brand ?? ""),
       emoji: String(r.emoji || "🍽️"),
       picked_at: new Date(String(r.picked_at)).toISOString(),
     })),
@@ -183,6 +202,7 @@ export async function listHistory(limit = 15): Promise<{
 export async function addHistory(input: {
   menu_name: string;
   category: string;
+  brand: string;
   emoji: string;
 }): Promise<{ item: LunchHistoryItem; storage: StorageMode }> {
   if (!DATABASE_URL) {
@@ -190,6 +210,7 @@ export async function addHistory(input: {
       id: nextHistoryId++,
       menu_name: input.menu_name,
       category: input.category,
+      brand: input.brand,
       emoji: input.emoji || "🍽️",
       picked_at: new Date().toISOString(),
     };
@@ -199,9 +220,9 @@ export async function addHistory(input: {
   await ensureSchema();
   const sql = getSql();
   const rows = await sql`
-    INSERT INTO lunch_history (menu_name, category, emoji)
-    VALUES (${input.menu_name}, ${input.category}, ${input.emoji || "🍽️"})
-    RETURNING id, menu_name, category, emoji, picked_at
+    INSERT INTO lunch_history (menu_name, category, brand, emoji)
+    VALUES (${input.menu_name}, ${input.category}, ${input.brand}, ${input.emoji || "🍽️"})
+    RETURNING id, menu_name, category, brand, emoji, picked_at
   `;
   const r = rows[0];
   return {
@@ -209,6 +230,7 @@ export async function addHistory(input: {
       id: Number(r.id),
       menu_name: String(r.menu_name),
       category: String(r.category),
+      brand: String(r.brand ?? ""),
       emoji: String(r.emoji || "🍽️"),
       picked_at: new Date(String(r.picked_at)).toISOString(),
     },

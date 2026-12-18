@@ -20,6 +20,7 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const name = String(body?.name ?? "").trim();
     const category = String(body?.category ?? "한식").trim() as MenuCategory;
+    const brand = String(body?.brand ?? "").trim();
     const emoji = String(body?.emoji ?? "🍽️").trim() || "🍽️";
     const rawTags = Array.isArray(body?.tags)
       ? body.tags
@@ -42,6 +43,7 @@ export async function POST(req: NextRequest) {
     const result = await addMenu({
       name,
       category: validCategory,
+      brand,
       emoji,
       tags: rawTags.slice(0, 5),
     });

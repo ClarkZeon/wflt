@@ -11,6 +11,8 @@ import {
 type StorageMode = "postgres" | "memory";
 
 const EMOJI_PRESETS = ["🍽️", "🍲", "🍜", "🍣", "🍔", "🍕", "🥗", "🍱", "🌶️", "🍛", "🥪", "🍖"];
+const BRAND_ALL = "__ALL__";
+const BRAND_NONE = "__NONE__";
 
 export default function WfltApp() {
   const [menus, setMenus] = useState<MenuItem[]>([]);
@@ -19,6 +21,7 @@ export default function WfltApp() {
   const [loading, setLoading] = useState(true);
 
   const [selectedCategory, setSelectedCategory] = useState<MenuCategory | "전체">("전체");
+  const [selectedBrand, setSelectedBrand] = useState<string>(BRAND_ALL);
   const [picked, setPicked] = useState<MenuItem | null>(null);
   const [isRolling, setIsRolling] = useState(false);
   const [savedToast, setSavedToast] = useState<string | null>(null);
@@ -27,6 +30,7 @@ export default function WfltApp() {
   const [showAddForm, setShowAddForm] = useState(false);
   const [newName, setNewName] = useState("");
   const [newCategory, setNewCategory] = useState<MenuCategory>("한식");
+  const [newBrand, setNewBrand] = useState("");
   const [newEmoji, setNewEmoji] = useState("🍽️");
   const [newTags, setNewTags] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -60,10 +64,41 @@ export default function WfltApp() {
     };
   }, [fetchData]);
 
+  // Unique non-empty brands from menus
+  const brands = useMemo(() => {
+    const set = new Set<string>();
+    for (const m of menus) {
+      const b = (m.brand ?? "").trim();
+      if (b) set.add(b);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b, "ko"));
+  }, [menus]);
+
+  // Reset selectedBrand if the brand no longer exists after deletion
+  useEffect(() => {
+    if (
+      selectedBrand !== BRAND_ALL &&
+      selectedBrand !== BRAND_NONE &&
+      !brands.includes(selectedBrand)
+    ) {
+      setSelectedBrand(BRAND_ALL);
+    }
+  }, [brands, selectedBrand]);
+
   const filteredMenus = useMemo(() => {
-    if (selectedCategory === "전체") return menus;
-    return menus.filter((m) => m.category === selectedCategory);
-  }, [menus, selectedCategory]);
+    return menus.filter((m) => {
+      const matchCategory =
+        selectedCategory === "전체" || m.category === selectedCategory;
+      const itemBrand = (m.brand ?? "").trim();
+      const matchBrand =
+        selectedBrand === BRAND_ALL
+          ? true
+          : selectedBrand === BRAND_NONE
+          ? itemBrand === ""
+          : itemBrand === selectedBrand;
+      return matchCategory && matchBrand;
+    });
+  }, [menus, selectedCategory, selectedBrand]);
 
   const handleRoll = () => {
     if (filteredMenus.length === 0 || isRolling) return;
@@ -98,6 +133,7 @@ export default function WfltApp() {
       body: JSON.stringify({
         menu_name: picked.name,
         category: picked.category,
+        brand: picked.brand ?? "",
         emoji: picked.emoji,
       }),
     });
@@ -106,7 +142,8 @@ export default function WfltApp() {
       if (data.item) {
         setHistory((prev) => [data.item, ...prev].slice(0, 20));
       }
-      setSavedToast(`오늘 점심 "${picked.name}" 기록 완료!`);
+      const label = picked.brand ? `${picked.name} (${picked.brand})` : picked.name;
+      setSavedToast(`오늘 점심 "${label}" 기록 완료!`);
       setTimeout(() => setSavedToast(null), 2500);
     }
   };
@@ -122,6 +159,7 @@ export default function WfltApp() {
         body: JSON.stringify({
           name: newName.trim(),
           category: newCategory,
+          brand: newBrand.trim(),
           emoji: newEmoji,
           tags: newTags,
         }),
@@ -132,6 +170,7 @@ export default function WfltApp() {
           setMenus((prev) => [...prev, data.menu]);
         }
         setNewName("");
+        setNewBrand("");
         setNewTags("");
         setShowAddForm(false);
       }
@@ -195,26 +234,85 @@ export default function WfltApp() {
           </span>
         </header>
 
-        {/* Category Filter */}
-        <section className="mb-6">
-          <div className="flex flex-wrap gap-2">
-            {(["전체", ...CATEGORIES] as const).map((cat) => {
-              const active = selectedCategory === cat;
-              return (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setSelectedCategory(cat)}
-                  className={`rounded-full px-3.5 py-1.5 text-sm font-medium transition ${
-                    active
-                      ? "bg-orange-500 text-white shadow-sm"
-                      : "bg-white text-zinc-600 ring-1 ring-zinc-200 hover:bg-orange-50 dark:bg-zinc-900 dark:text-zinc-300 dark:ring-zinc-800 dark:hover:bg-zinc-800"
-                  }`}
-                >
-                  {cat}
-                </button>
-              );
-            })}
+        {/* Filters: Menu Category & Brand Category */}
+        <section className="mb-6 space-y-4 rounded-3xl bg-white p-5 shadow-sm ring-1 ring-zinc-200/80 dark:bg-zinc-900 dark:ring-zinc-800">
+          {/* Menu Category */}
+          <div>
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+              메뉴 카테고리
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {(["전체", ...CATEGORIES] as const).map((cat) => {
+                const active = selectedCategory === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setSelectedCategory(cat)}
+                    className={`rounded-full px-3.5 py-1.5 text-sm font-medium transition ${
+                      active
+                        ? "bg-orange-500 text-white shadow-sm"
+                        : "bg-zinc-50 text-zinc-600 ring-1 ring-zinc-200 hover:bg-orange-50 dark:bg-zinc-800 dark:text-zinc-300 dark:ring-zinc-700 dark:hover:bg-zinc-700"
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Brand Category */}
+          <div className="border-t border-zinc-100 pt-4 dark:border-zinc-800">
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+              브랜드 / 식당 카테고리
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setSelectedBrand(BRAND_ALL)}
+                className={`rounded-full px-3.5 py-1.5 text-sm font-medium transition ${
+                  selectedBrand === BRAND_ALL
+                    ? "bg-indigo-600 text-white shadow-sm"
+                    : "bg-zinc-50 text-zinc-600 ring-1 ring-zinc-200 hover:bg-indigo-50 dark:bg-zinc-800 dark:text-zinc-300 dark:ring-zinc-700 dark:hover:bg-zinc-700"
+                }`}
+              >
+                전체
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedBrand(BRAND_NONE)}
+                className={`rounded-full px-3.5 py-1.5 text-sm font-medium transition ${
+                  selectedBrand === BRAND_NONE
+                    ? "bg-indigo-600 text-white shadow-sm"
+                    : "bg-zinc-50 text-zinc-600 ring-1 ring-zinc-200 hover:bg-indigo-50 dark:bg-zinc-800 dark:text-zinc-300 dark:ring-zinc-700 dark:hover:bg-zinc-700"
+                }`}
+              >
+                일반(브랜드 없음)
+              </button>
+              {brands.map((brand) => {
+                const active = selectedBrand === brand;
+                return (
+                  <button
+                    key={brand}
+                    type="button"
+                    onClick={() => setSelectedBrand(brand)}
+                    className={`rounded-full px-3.5 py-1.5 text-sm font-medium transition ${
+                      active
+                        ? "bg-indigo-600 text-white shadow-sm"
+                        : "bg-zinc-50 text-zinc-600 ring-1 ring-zinc-200 hover:bg-indigo-50 dark:bg-zinc-800 dark:text-zinc-300 dark:ring-zinc-700 dark:hover:bg-zinc-700"
+                    }`}
+                  >
+                    🏷️ {brand}
+                  </button>
+                );
+              })}
+              {brands.length === 0 && (
+                <span className="self-center text-xs text-zinc-400">
+                  아래 &ldquo;+ 메뉴 추가&rdquo;에서 브랜드를 입력하면 여기에 표시돼요
+                </span>
+              )}
+            </div>
           </div>
         </section>
 
@@ -232,9 +330,16 @@ export default function WfltApp() {
                 >
                   {picked.emoji}
                 </div>
-                <span className="mt-3 rounded-full bg-orange-100 px-3 py-0.5 text-xs font-semibold text-orange-700 dark:bg-orange-950 dark:text-orange-300">
-                  {picked.category}
-                </span>
+                <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
+                  <span className="rounded-full bg-orange-100 px-3 py-0.5 text-xs font-semibold text-orange-700 dark:bg-orange-950 dark:text-orange-300">
+                    {picked.category}
+                  </span>
+                  {picked.brand && (
+                    <span className="rounded-full bg-indigo-100 px-3 py-0.5 text-xs font-semibold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+                      🏷️ {picked.brand}
+                    </span>
+                  )}
+                </div>
                 <h2 className="mt-2 text-3xl font-extrabold tracking-tight">
                   {picked.name}
                 </h2>
@@ -258,7 +363,7 @@ export default function WfltApp() {
                   아래 버튼을 눌러 오늘의 점심을 뽑아보세요!
                 </p>
                 <p className="mt-1 text-xs text-zinc-400">
-                  현재 후보 {filteredMenus.length}개
+                  현재 조건에 맞는 후보 {filteredMenus.length}개
                 </p>
               </>
             )}
@@ -310,12 +415,17 @@ export default function WfltApp() {
                   key={item.id}
                   className="flex items-center justify-between py-2.5 text-sm"
                 >
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="text-lg">{item.emoji}</span>
                     <span className="font-semibold">{item.menu_name}</span>
                     <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
                       {item.category}
                     </span>
+                    {item.brand && (
+                      <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-300">
+                        {item.brand}
+                      </span>
+                    )}
                   </div>
                   <span className="text-xs text-zinc-400">
                     {formatTime(item.picked_at)}
@@ -346,12 +456,12 @@ export default function WfltApp() {
               onSubmit={handleAddMenu}
               className="mb-5 space-y-3 rounded-2xl bg-zinc-50 p-4 dark:bg-zinc-800/60"
             >
-              <div className="flex gap-2">
+              <div className="flex flex-col sm:flex-row gap-2">
                 <input
                   type="text"
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
-                  placeholder="메뉴 이름 (예: 부대찌개)"
+                  placeholder="메뉴 이름 (예: 순대국)"
                   required
                   className="flex-1 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm outline-none focus:border-orange-500 dark:border-zinc-700 dark:bg-zinc-900"
                 />
@@ -366,6 +476,22 @@ export default function WfltApp() {
                     </option>
                   ))}
                 </select>
+              </div>
+
+              <div>
+                <input
+                  type="text"
+                  list="brand-suggestions"
+                  value={newBrand}
+                  onChange={(e) => setNewBrand(e.target.value)}
+                  placeholder="브랜드 / 식당 이름 (선택, 예: 정남옥, 신주옥미, 맥도날드)"
+                  className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-zinc-700 dark:bg-zinc-900"
+                />
+                <datalist id="brand-suggestions">
+                  {brands.map((b) => (
+                    <option key={b} value={b} />
+                  ))}
+                </datalist>
               </div>
 
               <div className="flex flex-wrap gap-1.5">
@@ -403,25 +529,36 @@ export default function WfltApp() {
             </form>
           )}
 
-          <div className="flex flex-wrap gap-2">
-            {filteredMenus.map((m) => (
-              <div
-                key={m.id}
-                className="group inline-flex items-center gap-1.5 rounded-full bg-zinc-100 py-1.5 pl-3 pr-2 text-sm dark:bg-zinc-800"
-              >
-                <span>{m.emoji}</span>
-                <span className="font-medium">{m.name}</span>
-                <button
-                  type="button"
-                  onClick={() => handleDeleteMenu(m.id)}
-                  aria-label={`${m.name} 삭제`}
-                  className="ml-0.5 rounded-full px-1.5 text-xs text-zinc-400 transition hover:bg-zinc-200 hover:text-zinc-700 dark:hover:bg-zinc-700 dark:hover:text-zinc-200"
+          {filteredMenus.length === 0 ? (
+            <p className="text-sm text-zinc-400">
+              선택한 카테고리에 해당하는 메뉴가 없습니다.
+            </p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {filteredMenus.map((m) => (
+                <div
+                  key={m.id}
+                  className="group inline-flex items-center gap-1.5 rounded-full bg-zinc-100 py-1.5 pl-3 pr-2 text-sm dark:bg-zinc-800"
                 >
-                  ×
-                </button>
-              </div>
-            ))}
-          </div>
+                  <span>{m.emoji}</span>
+                  <span className="font-medium">{m.name}</span>
+                  {m.brand && (
+                    <span className="rounded-full bg-indigo-100 px-1.5 py-0.5 text-[11px] font-medium text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+                      {m.brand}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteMenu(m.id)}
+                    aria-label={`${m.name} 삭제`}
+                    className="ml-0.5 rounded-full px-1.5 text-xs text-zinc-400 transition hover:bg-zinc-200 hover:text-zinc-700 dark:hover:bg-zinc-700 dark:hover:text-zinc-200"
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
       </main>
     </div>

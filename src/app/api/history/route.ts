@@ -19,6 +19,7 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const menu_name = String(body?.menu_name ?? "").trim();
     const category = String(body?.category ?? "기타").trim();
+    const brand = String(body?.brand ?? "").trim();
     const emoji = String(body?.emoji ?? "🍽️").trim() || "🍽️";
 
     if (!menu_name) {
@@ -28,7 +29,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const result = await addHistory({ menu_name, category, emoji });
+    const result = await addHistory({ menu_name, category, brand, emoji });
     return NextResponse.json(result, { status: 201 });
   } catch (error) {
     console.error("POST /api/history error:", error);
